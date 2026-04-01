@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Js Video | GALAXY HOST</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        :root { --bg: #0A0A0E; --accent: #5E3AEE; --cyan: #00F2FE; --red: #FF4B4B; --text: #FFFFFF; --card: #14141A; }
+        body { background: var(--bg); color: var(--text); font-family: 'Helvetica', sans-serif; margin: 0; overflow: hidden; }
+        
+        /* 📱 DISCORD-STYLE TILE GRID */
+        #video-grid { 
+            display: grid; 
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); 
+            gap: 10px; padding: 15px; 
+            height: calc(100vh - 120px); 
+            align-content: start;
+        }
+        .video-box { 
+            position: relative; background: #050505; border-radius: 12px; 
+            overflow: hidden; border: 1px solid #222; aspect-ratio: 4/3; 
+        }
+        video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+        
+        .user-label { position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,0.7); padding: 2px 8px; border-radius: 4px; font-size: 11px; }
+        
+        /* HOST KICK BUTTON */
+        .kick-btn { 
+            position: absolute; top: 8px; right: 8px; background: var(--red); 
+            color: white; border: none; border-radius: 4px; padding: 4px 8px; 
+            font-size: 10px; font-weight: bold; cursor: pointer; display: none;
+        }
+
+        /* HUD & CONTROLS */
+        .control-bar { 
+            position: fixed; bottom: 15px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 12px; background: #111; padding: 10px 20px; border-radius: 30px; border: 1px solid #333;
+        }
+        .btn-circle { width: 45px; height: 45px; border-radius: 50%; border: none; cursor: pointer; background: #2b2d31; color: white; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+        .btn-circle.off { background: var(--red); }
+        
+        .room-header { position: fixed; top: 15px; left: 15px; display: flex; align-items: center; gap: 10px; z-index: 100; }
+        .copy-chip { background: var(--card); border: 1px solid var(--accent); padding: 5px 12px; border-radius: 15px; cursor: pointer; font-size: 11px; color: var(--cyan); }
+        
+        #lobby { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; }
+        .main-btn { background: var(--accent); color: white; border: none; padding: 15px 30px; border-radius: 10px; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div id="lobby">
+        <h1 style="text-shadow: 0 0 10px var(--accent);">🌊 Js GALAXY</h1>
+        <button class="main-btn" onclick="initPeer(true)">CREATE NEW ROOM</button>
+        <div style="margin: 15px; color: #444;">—</div>
+        <input type="text" id="joinId" placeholder="ENTER CODE" style="background:#000; color:white; border:1px solid #333; padding:10px; border-radius:8px; text-align:center;">
+        <button class="main-btn" style="background:#333; margin-top:10px;" onclick="initPeer(false)">JOIN ROOM</button>
+    </div>
+
+    <div id="call-screen" style="display: none;">
+        <div class="room-header">
+            <div class="copy-chip" id="roomDisplay" onclick="copyRoomCode()">CLICK TO COPY CODE</div>
+        </div>
+        
+        <div id="video-grid"></div>
+
+        <div class="control-bar">
+            <button class="btn-circle" id="micBtn" onclick="toggleMic()">🎤</button>
+            <button class="btn-circle" id="camBtn" onclick="toggleCam()">📷</button>
+            <button class="btn-circle" style="background: var(--red);" onclick="location.reload()">🛑</button>
+        </div>
+    </div>
+
+    <script>
+        let myStream;
+        let myPeer;
+        let isHost = false;
+        let currentRoomId = "";
+        const videoGrid = document.getElementById('video-grid');
+
+        async function initPeer(hostStatus) {
+            isHost = hostStatus;
+            const joinId = document.getElementById('joinId').value.toUpperCase();
+            
+            document.getElementById('lobby').style.display = 'none';
+            document.getElementById('call-screen').style.display = 'block';
+            
+            myStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            addVideoBox(myStream, "Me", "local");
+
+            // Host gets a random code, Guest uses the input
+            currentRoomId = isHost ? Math.random().toString(36).substring(2, 8).toUpperCase() : null;
+            myPeer = new Peer(isHost ? currentRoomId : null);
+
+            myPeer.on('open', id => {
+                currentRoomId = id;
+                document.getElementById('roomDisplay').innerText = "CODE: " + id + " (TAP TO COPY)";
+                if (!isHost && joinId) {
+                    const call = myPeer.call(joinId, myStream);
+                    setupCall(call);
+                }
+            });
+
+            myPeer.on('call', call => {
+                call.answer(myStream);
+                setupCall(call);
+            });
+        }
+
+        function setupCall(call) {
+            call.on('stream', userStream => {
+                if (!document.getElementById(call.peer)) {
+                    addVideoBox(userStream, "Guest", call.peer);
+                }
+            });
+        }
+
+        function addVideoBox(stream, label, peerId) {
+            const box = document.createElement('div');
+            box.className = 'video-box';
+            box.id = peerId;
+            
+            const v = document.createElement('video');
+            v.srcObject = stream;
+            v.autoplay = true;
+            v.playsinline = true;
+            if (peerId === "local") v.muted = true;
+            
+            const l = document.createElement('div');
+            l.className = 'user-label';
+            l.innerText = label;
+
+            // KICK BUTTON LOGIC
+            const k = document.createElement('button');
+            k.className = 'kick-btn';
+            k.innerText = 'KICK';
+            if (isHost && peerId !== "local") {
+                k.style.display = 'block';
+                k.onclick = () => {
+                    box.remove();
+                    // In a real P2P app, you'd send a data message to disconnect them
+                    alert("User Kicked from Void.");
+                };
+            }
+
+            box.appendChild(v);
+            box.appendChild(l);
+            box.appendChild(k);
+            videoGrid.appendChild(box);
+        }
+
+        function copyRoomCode() {
+            navigator.clipboard.writeText(currentRoomId);
+            const chip = document.getElementById('roomDisplay');
+            chip.innerText = "COPIED! ✅";
+            setTimeout(() => chip.innerText = "CODE: " + currentRoomId + " (TAP TO COPY)", 2000);
+        }
+
+        function toggleMic() {
+            const enabled = myStream.getAudioTracks()[0].enabled;
+            myStream.getAudioTracks()[0].enabled = !enabled;
+            document.getElementById('micBtn').classList.toggle('off', enabled);
+            document.getElementById('micBtn').innerText = enabled ? "🔇" : "🎤";
+        }
+
+        function toggleCam() {
+            const enabled = myStream.getVideoTracks()[0].enabled;
+            myStream.getVideoTracks()[0].enabled = !enabled;
+            document.getElementById('camBtn').classList.toggle('off', enabled);
+            document.getElementById('camBtn').innerText = enabled ? "❌" : "📷";
+        }
+    </script>
+</body>
+</html>
